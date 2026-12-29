@@ -2,9 +2,11 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { createProductSchema } from '@reliquia/contracts';
+import BigNumber from 'bignumber.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateProductDto } from './dto/create-product.dto.js';
 import type { UpdateProductDto } from './dto/update-product.dto.js';
@@ -31,8 +33,35 @@ type CreateInputPayload = Parameters<
 >[0];
 
 type UpdateInputPayload = Parameters<
-  ReturnType<PrismaService['client']['orm']['public']['Product']['where']>['updateFirst']
+  ReturnType<
+    PrismaService['client']['orm']['public']['Product']['where']
+  >['updateFirst']
 >[0];
+
+function extractErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    const causeMsg =
+      error.cause instanceof Error ? ` (${error.cause.message})` : '';
+    return `${error.message}${causeMsg}`;
+  }
+  return String(error);
+}
+
+function isUniqueSlugConflict(error: unknown): boolean {
+  const message = extractErrorMessage(error).toLowerCase();
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code)
+      : '';
+
+  return (
+    code === '23505' ||
+    code === 'P2002' ||
+    message.includes('unique constraint') ||
+    message.includes('duplicate key') ||
+    message.includes('product_slug_key')
+  );
+}
 
 @Injectable()
 export class ProductsService {
@@ -71,16 +100,31 @@ export class ProductsService {
 
     await this.ensureCategoryExists(parsed.data.categoryId);
 
+    const existing = await this.productTable
+      .where({ slug: parsed.data.slug })
+      .first();
+    if (existing) {
+      throw new ConflictException('Produto já existe com este slug.');
+    }
+
     const payload = {
+      id: crypto.randomUUID(),
       ...parsed.data,
-      price: String(parsed.data.price),
+      price: new BigNumber(parsed.data.price),
     } as unknown as CreateInputPayload;
 
     try {
       const created = await this.productTable.create(payload);
       return this.serializeProduct(created as unknown as ProductRecord);
-    } catch {
-      throw new ConflictException('Produto já existe com este slug.');
+    } catch (error) {
+      if (isUniqueSlugConflict(error)) {
+        throw new ConflictException('Produto já existe com este slug.');
+      }
+
+      console.error('Erro ao criar produto:', error);
+      throw new InternalServerErrorException(
+        `Falha ao criar produto: ${extractErrorMessage(error)}`,
+      );
     }
   }
 
@@ -135,7 +179,7 @@ export class ProductsService {
     const payload = {
       ...parsed.data,
       ...(parsed.data.price !== undefined
-        ? { price: String(parsed.data.price) }
+        ? { price: new BigNumber(parsed.data.price) }
         : {}),
     } as unknown as UpdateInputPayload;
 
@@ -156,7 +200,13 @@ export class ProductsService {
       ) {
         throw error;
       }
-      throw new ConflictException('Conflito ao atualizar produto.');
+      if (isUniqueSlugConflict(error)) {
+        throw new ConflictException('Conflito ao atualizar produto.');
+      }
+      console.error('Erro ao atualizar produto:', error);
+      throw new InternalServerErrorException(
+        `Falha ao atualizar produto: ${extractErrorMessage(error)}`,
+      );
     }
   }
 
