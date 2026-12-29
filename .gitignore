@@ -1,0 +1,41 @@
+# Dependências e pnpm
+node_modules/
+.pnpm-store/
+
+# Variáveis de ambiente
+.env
+.env.*
+!.env.example
+
+# Builds e caches
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+.turbo/
+
+# Logs e depuração
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Testes e cobertura
+coverage/
+
+# Prisma
+prisma/*.db
+prisma/*.db-journal
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+Desktop.ini

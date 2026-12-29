@@ -1,0 +1,56 @@
+// use prisma-8
+
+capabilities {
+  +postgres18
+  +postgresDriver
+}
+
+model Category {
+  id       String    @id @onCreate(uuid())
+  name     String    @unique
+  slug     String    @unique
+  products Product[]
+}
+
+model Product {
+  id          String                @id @onCreate(uuid())
+  name        String
+  slug        String                @unique
+  description String?
+  price       NumericBigNumber(10, 2)
+  stock       Int                   @default(0)
+  isLimited   Boolean               @default(false)
+  imageUrl    String?
+  categoryId  String
+  category    Category              @relation(fields: [categoryId], references: [id])
+  orderItems  OrderItem[]
+  createdAt   DateTime              @default(now())
+}
+
+model Customer {
+  id        String   @id @onCreate(uuid())
+  name      String
+  email     String   @unique
+  orders    Order[]
+  createdAt DateTime @default(now())
+}
+
+model Order {
+  id         String                @id @onCreate(uuid())
+  customerId String
+  customer   Customer              @relation(fields: [customerId], references: [id])
+  total      NumericBigNumber(10, 2)
+  status     String                @default("PENDING")
+  items      OrderItem[]
+  createdAt  DateTime              @default(now())
+}
+
+model OrderItem {
+  id        String                @id @onCreate(uuid())
+  orderId   String
+  order     Order                 @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product               @relation(fields: [productId], references: [id])
+  quantity  Int
+  unitPrice NumericBigNumber(10, 2)
+}
